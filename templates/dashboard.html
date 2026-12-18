@@ -1,0 +1,245 @@
+{% extends "base.html" %}
+{% block title %}Dashboard — CareerCompass{% endblock %}
+{% block page_title %}Dashboard Overview{% endblock %}
+
+{% block content %}
+<!-- Hero Welcome Section -->
+<div class="cc-hero mb-4">
+  <div class="row align-items-center g-3">
+    <div class="col-lg-8">
+      <span class="badge bg-white bg-opacity-10 text-white px-3 py-2 rounded-pill mb-2">
+        <i class="fa-solid fa-compass me-1"></i> AI-Powered Placement & Career Platform
+      </span>
+      <h1 class="h2 fw-bold mb-2">Navigate Your Career with AI Intelligence</h1>
+      <p class="mb-0 text-white-50">
+        Manage students, run 5 specialized Generative AI agents, close skill gaps, build truthful ATS resumes, and conduct realistic mock interviews.
+      </p>
+    </div>
+    <div class="col-lg-4 text-lg-end">
+      <div class="d-flex flex-wrap gap-2 justify-content-lg-end">
+        <a href="/students?action=add" class="btn btn-light btn-sm fw-semibold">
+          <i class="fa-solid fa-user-plus me-1 text-primary"></i> Add New Student
+        </a>
+        <a href="/career" class="btn btn-outline-light btn-sm fw-semibold">
+          <i class="fa-solid fa-briefcase me-1"></i> Analyze Career
+        </a>
+        <a href="/resume" class="btn btn-outline-light btn-sm fw-semibold">
+          <i class="fa-solid fa-file-lines me-1"></i> Build Resume
+        </a>
+        <a href="/interviews" class="btn btn-outline-light btn-sm fw-semibold">
+          <i class="fa-solid fa-microphone-lines me-1"></i> Start Mock Interview
+        </a>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- 5 Live Database Statistics -->
+<div class="row g-3 mb-4">
+  <div class="col-6 col-md-4 col-xl">
+    <div class="cc-stat-card cc-card-hover h-100">
+      <div class="d-flex justify-content-between align-items-start">
+        <div>
+          <div class="text-muted small fw-medium">Total Students</div>
+          <div class="h3 fw-bold mt-1 mb-0">{{ metrics.stats.total_students }}</div>
+        </div>
+        <div class="cc-stat-icon bg-primary bg-opacity-10 text-primary">
+          <i class="fa-solid fa-users"></i>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="col-6 col-md-4 col-xl">
+    <div class="cc-stat-card cc-card-hover h-100">
+      <div class="d-flex justify-content-between align-items-start">
+        <div>
+          <div class="text-muted small fw-medium">Career Analyses</div>
+          <div class="h3 fw-bold mt-1 mb-0">{{ metrics.stats.career_analyses }}</div>
+        </div>
+        <div class="cc-stat-icon bg-info bg-opacity-10 text-info">
+          <i class="fa-solid fa-compass"></i>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="col-6 col-md-4 col-xl">
+    <div class="cc-stat-card cc-card-hover h-100">
+      <div class="d-flex justify-content-between align-items-start">
+        <div>
+          <div class="text-muted small fw-medium">Resumes Generated</div>
+          <div class="h3 fw-bold mt-1 mb-0">{{ metrics.stats.resumes_generated }}</div>
+        </div>
+        <div class="cc-stat-icon" style="background: rgba(124,58,237,0.12); color: #7c3aed;">
+          <i class="fa-solid fa-file-pdf"></i>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="col-6 col-md-6 col-xl">
+    <div class="cc-stat-card cc-card-hover h-100">
+      <div class="d-flex justify-content-between align-items-start">
+        <div>
+          <div class="text-muted small fw-medium">Mock Interviews</div>
+          <div class="h3 fw-bold mt-1 mb-0">{{ metrics.stats.mock_interviews }}</div>
+        </div>
+        <div class="cc-stat-icon bg-warning bg-opacity-10 text-warning">
+          <i class="fa-solid fa-microphone"></i>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="col-12 col-md-6 col-xl">
+    <div class="cc-stat-card cc-card-hover h-100">
+      <div class="d-flex justify-content-between align-items-start">
+        <div>
+          <div class="text-muted small fw-medium">Ready for Placement</div>
+          <div class="h3 fw-bold mt-1 mb-0 text-success">{{ metrics.stats.students_ready }}</div>
+        </div>
+        <div class="cc-stat-icon bg-success bg-opacity-10 text-success">
+          <i class="fa-solid fa-award"></i>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Charts Row -->
+<div class="row g-4 mb-4">
+  <div class="col-lg-7">
+    <div class="cc-card p-4 h-100">
+      <div class="d-flex justify-content-between align-items-center mb-3">
+        <div>
+          <h5 class="fw-bold mb-0">Skills Distribution</h5>
+          <small class="text-muted">Top technical skills across enrolled students</small>
+        </div>
+        <span class="badge bg-light text-dark border">Live DB</span>
+      </div>
+      <div style="height: 260px;">
+        <canvas id="skillsDistChart"></canvas>
+      </div>
+    </div>
+  </div>
+  <div class="col-lg-5">
+    <div class="cc-card p-4 h-100">
+      <div class="d-flex justify-content-between align-items-center mb-3">
+        <div>
+          <h5 class="fw-bold mb-0">Placement Readiness</h5>
+          <small class="text-muted">Based on skill gap &amp; mock interview scores</small>
+        </div>
+        <a href="/reports" class="btn btn-sm btn-outline-primary">Full Report</a>
+      </div>
+      <div style="height: 260px;">
+        <canvas id="readinessChart"></canvas>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Recent Activity & Recently Added Students -->
+<div class="row g-4">
+  <div class="col-lg-6">
+    <div class="cc-card p-4 h-100">
+      <div class="d-flex justify-content-between align-items-center mb-3">
+        <h5 class="fw-bold mb-0">Recent Student Activity</h5>
+        <span class="text-muted small">Career Prep Log</span>
+      </div>
+      {% if metrics.recent_activities %}
+      <div class="list-group list-group-flush">
+        {% for act in metrics.recent_activities %}
+        <div class="list-group-item px-0 py-2.5 d-flex justify-content-between align-items-center">
+          <div>
+            <div class="fw-semibold">{{ act.student_name }}
+              <span class="badge bg-light text-primary border ms-1">{{ act.activity_type }}</span>
+              {% if act.is_demo_mode %}<span class="badge badge-demo ms-1">Demo</span>{% endif %}
+            </div>
+            <small class="text-muted">{{ act.detail }}</small>
+          </div>
+          <small class="text-muted">{{ (act.created_at or '')[:10] }}</small>
+        </div>
+        {% endfor %}
+      </div>
+      {% else %}
+      <p class="text-muted mb-0">No AI activities recorded yet. Run any AI agent to see live updates.</p>
+      {% endif %}
+    </div>
+  </div>
+
+  <div class="col-lg-6">
+    <div class="cc-card p-4 h-100">
+      <div class="d-flex justify-content-between align-items-center mb-3">
+        <h5 class="fw-bold mb-0">Recently Added Students</h5>
+        <a href="/students" class="btn btn-sm btn-outline-secondary">View All</a>
+      </div>
+      <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0">
+          <thead class="table-light">
+            <tr>
+              <th>Student</th>
+              <th>Department</th>
+              <th>CGPA</th>
+              <th>Preferred Role</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for s in metrics.recent_students %}
+            <tr>
+              <td>
+                <div class="fw-semibold">{{ s.name }}
+                  {% if s.is_demo %}<span class="badge badge-demo ms-1">Demo Data</span>{% endif %}
+                </div>
+              </td>
+              <td><small>{{ s.department }}</small></td>
+              <td><span class="badge bg-primary bg-opacity-10 text-primary">{{ s.cgpa }}</span></td>
+              <td><small class="text-muted">{{ s.preferred_job_role or 'Not specified' }}</small></td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  const skillDist = {{ metrics.skills_distribution | tojson }};
+  const readiness = {{ metrics.placement_readiness | tojson }};
+
+  new Chart(document.getElementById("skillsDistChart"), {
+    type: "bar",
+    data: {
+      labels: skillDist.map(s => s.skill_name),
+      datasets: [{
+        label: "Students",
+        data: skillDist.map(s => s.count),
+        backgroundColor: "rgba(79, 70, 229, 0.85)",
+        borderRadius: 8
+      }]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: { legend: { display: false } },
+      scales: { y: { beginAtZero: true, ticks: { stepSize: 1 } } }
+    }
+  });
+
+  new Chart(document.getElementById("readinessChart"), {
+    type: "doughnut",
+    data: {
+      labels: Object.keys(readiness),
+      datasets: [{
+        data: Object.values(readiness),
+        backgroundColor: ["#16a34a", "#4f46e5", "#f59e0b", "#94a3b8"],
+        borderWidth: 0
+      }]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: { legend: { position: "bottom" } }
+    }
+  });
+</script>
+{% endblock %}

@@ -1,0 +1,257 @@
+{% extends "base.html" %}
+{% block title %}Mock Interviews — CareerCompass{% endblock %}
+{% block page_title %}Agent 5: AI Mock Interview{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
+  <div>
+    <h3 class="fw-bold mb-1">AI-Powered Mock Interviews</h3>
+    <p class="text-muted mb-0">Conduct job-specific Technical, HR, or General interviews with 5-criterion AI evaluation and feedback.</p>
+  </div>
+  <div id="ivModeBadge"></div>
+</div>
+
+<!-- Start Interview Setup -->
+<div class="cc-card p-4 mb-4">
+  <div class="row g-3 align-items-end">
+    <div class="col-md-3">
+      <label class="form-label fw-semibold">Select Student</label>
+      <select id="ivStudentSelect" class="form-select" onchange="prefillIvRole()"></select>
+    </div>
+    <div class="col-md-3">
+      <label class="form-label fw-semibold">Job Role</label>
+      <input type="text" id="ivJobRole" class="form-control" placeholder="e.g. Python Developer" />
+    </div>
+    <div class="col-md-2">
+      <label class="form-label fw-semibold">Category</label>
+      <select id="ivCategory" class="form-select">
+        <option value="Technical">Technical</option>
+        <option value="HR">HR</option>
+        <option value="General">General</option>
+      </select>
+    </div>
+    <div class="col-md-2">
+      <label class="form-label fw-semibold">Difficulty</label>
+      <select id="ivDifficulty" class="form-select">
+        <option value="Easy">Easy</option>
+        <option value="Medium" selected>Medium</option>
+        <option value="Hard">Hard</option>
+      </select>
+    </div>
+    <div class="col-md-2 d-grid">
+      <button id="ivStartBtn" class="btn btn-gradient" onclick="startInterview()">
+        <i class="fa-solid fa-play me-1"></i> Start
+      </button>
+    </div>
+  </div>
+</div>
+
+<!-- Active Interview Questions -->
+<div id="ivSessionCard" class="cc-card p-4 mb-4 d-none">
+  <div class="d-flex justify-content-between align-items-center mb-3">
+    <h5 class="fw-bold mb-0">Interview Questions</h5>
+    <span class="badge bg-primary" id="ivSessionInfo"></span>
+  </div>
+  <div id="ivQuestionsList" class="d-flex flex-column gap-3 mb-4"></div>
+  <button id="ivSubmitBtn" class="btn btn-gradient" onclick="submitInterview()">
+    <i class="fa-solid fa-paper-plane me-1"></i> Submit Answers &amp; Evaluate
+  </button>
+</div>
+
+<!-- Evaluation Report -->
+<div id="ivReportCard" class="cc-card p-4 mb-4 d-none">
+  <div class="d-flex justify-content-between align-items-center mb-3">
+    <h5 class="fw-bold mb-0">Interview Performance Report</h5>
+    <span class="badge bg-success fs-6" id="ivOverallScore"></span>
+  </div>
+  <p id="ivSummary" class="text-secondary mb-3"></p>
+
+  <div class="row g-3 mb-4" id="ivCriteriaBars"></div>
+
+  <div class="row g-3 mb-4 small">
+    <div class="col-md-6">
+      <div class="bg-light rounded p-3 h-100">
+        <strong class="text-danger">Weak Areas Identified:</strong>
+        <ul id="ivWeakAreas" class="mb-0 mt-1 ps-3"></ul>
+      </div>
+    </div>
+    <div class="col-md-6">
+      <div class="bg-light rounded p-3 h-100">
+        <strong class="text-primary">Improvement Suggestions:</strong>
+        <ul id="ivSuggestions" class="mb-0 mt-1 ps-3"></ul>
+      </div>
+    </div>
+  </div>
+
+  <h6 class="fw-bold mb-2">Question-by-Question Feedback &amp; Suggested Better Answers</h6>
+  <div id="ivFeedbackList" class="d-flex flex-column gap-3"></div>
+</div>
+
+<!-- Interview History -->
+<div class="cc-card p-4">
+  <h5 class="fw-bold mb-3">Saved Mock Interview History</h5>
+  <div class="table-responsive">
+    <table class="table table-hover align-middle mb-0">
+      <thead class="table-light">
+        <tr>
+          <th>Student</th>
+          <th>Job Role</th>
+          <th>Category</th>
+          <th>Difficulty</th>
+          <th>Status</th>
+          <th>Score</th>
+        </tr>
+      </thead>
+      <tbody id="ivHistoryBody">
+        <tr><td colspan="6" class="text-center text-muted py-3">Loading history...</td></tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  let activeInterviewId = null;
+  let activeQuestions = [];
+
+  document.addEventListener("DOMContentLoaded", async () => {
+    await populateStudentSelect("ivStudentSelect");
+    loadHistory();
+  });
+
+  function prefillIvRole() {
+    const sel = document.getElementById("ivStudentSelect");
+    const opt = sel.options[sel.selectedIndex];
+    if (opt && opt.dataset.role) document.getElementById("ivJobRole").value = opt.dataset.role;
+  }
+
+  async function startInterview() {
+    const sid = document.getElementById("ivStudentSelect").value;
+    const role = document.getElementById("ivJobRole").value.trim();
+    const cat = document.getElementById("ivCategory").value;
+    const diff = document.getElementById("ivDifficulty").value;
+    if (!sid || !role) return showToast("Select a student and job role.", "warning");
+
+    const btn = document.getElementById("ivStartBtn");
+    btn.disabled = true;
+    btn.innerHTML = `<span class="spinner-border spinner-border-sm me-1"></span> Starting...`;
+
+    try {
+      const res = await apiFetch("/api/interview/start", {
+        method: "POST",
+        body: JSON.stringify({ student_id: sid, job_role: role, category: cat, difficulty: diff }),
+      });
+      activeInterviewId = res.interview_id;
+      activeQuestions = res.questions || [];
+      document.getElementById("ivModeBadge").innerHTML = renderModeBadge(res.is_demo_mode, res.mode_label);
+      document.getElementById("ivSessionInfo").textContent = `${cat} • ${diff} • ${role}`;
+      document.getElementById("ivReportCard").classList.add("d-none");
+      document.getElementById("ivSessionCard").classList.remove("d-none");
+
+      document.getElementById("ivQuestionsList").innerHTML = activeQuestions.map(q => `
+        <div class="border rounded p-3 bg-light">
+          <div class="fw-semibold mb-2">Q${q.question_number}. ${escapeHtml(q.question_text)}</div>
+          <textarea class="form-control" rows="3" id="ans_${q.question_number}" placeholder="Type the student's answer here..."></textarea>
+        </div>
+      `).join("");
+      showToast("Mock interview started.");
+    } catch (err) {
+      showToast(err.message, "danger");
+    } finally {
+      btn.disabled = false;
+      btn.innerHTML = `<i class="fa-solid fa-play me-1"></i> Start`;
+    }
+  }
+
+  async function submitInterview() {
+    if (!activeInterviewId) return;
+    const answers = activeQuestions.map(q => ({
+      question_number: q.question_number,
+      answer: document.getElementById(`ans_${q.question_number}`).value.trim(),
+    }));
+
+    const btn = document.getElementById("ivSubmitBtn");
+    btn.disabled = true;
+    btn.innerHTML = `<span class="spinner-border spinner-border-sm me-1"></span> Evaluating...`;
+
+    try {
+      const res = await apiFetch("/api/interview/submit", {
+        method: "POST",
+        body: JSON.stringify({ interview_id: activeInterviewId, answers }),
+      });
+      renderReport(res.report);
+      showToast("Interview evaluated and saved.");
+      loadHistory();
+    } catch (err) {
+      showToast(err.message, "danger");
+    } finally {
+      btn.disabled = false;
+      btn.innerHTML = `<i class="fa-solid fa-paper-plane me-1"></i> Submit Answers & Evaluate`;
+    }
+  }
+
+  function renderReport(rep) {
+    document.getElementById("ivReportCard").classList.remove("d-none");
+    const sc = rep.scores || {};
+    document.getElementById("ivOverallScore").textContent = `Overall: ${sc.overall_score || 0}/100`;
+    document.getElementById("ivSummary").textContent = rep.summary || "";
+
+    const criteria = [
+      ["Technical Knowledge", sc.technical_knowledge_score || 0],
+      ["Communication", sc.communication_score || 0],
+      ["Answer Relevance", sc.answer_relevance_score || 0],
+      ["Problem-Solving", sc.problem_solving_score || 0],
+      ["Confidence (Answer Quality)", sc.confidence_score || 0],
+    ];
+    document.getElementById("ivCriteriaBars").innerHTML = criteria.map(([label, val]) => `
+      <div class="col-md-4">
+        <div class="d-flex justify-content-between small fw-semibold mb-1">
+          <span>${label}</span><span>${val}%</span>
+        </div>
+        <div class="progress" style="height: 8px;">
+          <div class="progress-bar bg-primary" style="width: ${val}%"></div>
+        </div>
+      </div>
+    `).join("");
+
+    document.getElementById("ivWeakAreas").innerHTML = (rep.weak_areas || []).map(w => `<li>${escapeHtml(w)}</li>`).join("");
+    document.getElementById("ivSuggestions").innerHTML = (rep.improvement_suggestions || []).map(s => `<li>${escapeHtml(s)}</li>`).join("");
+
+    document.getElementById("ivFeedbackList").innerHTML = (rep.evaluations || []).map(ev => `
+      <div class="border rounded p-3">
+        <div class="d-flex justify-content-between mb-1">
+          <strong>Question ${ev.question_number}</strong>
+          <span class="badge bg-primary">${ev.score}/100</span>
+        </div>
+        <div class="small mb-1"><strong>Feedback:</strong> ${escapeHtml(ev.ai_feedback)}</div>
+        <div class="small text-success"><strong>Suggested Better Answer:</strong> ${escapeHtml(ev.suggested_answer)}</div>
+      </div>
+    `).join("");
+  }
+
+  async function loadHistory() {
+    try {
+      const res = await apiFetch("/api/interview/history");
+      const rows = res.interviews || [];
+      const tbody = document.getElementById("ivHistoryBody");
+      if (!rows.length) {
+        tbody.innerHTML = `<tr><td colspan="6" class="text-center text-muted py-3">No mock interviews recorded yet.</td></tr>`;
+        return;
+      }
+      tbody.innerHTML = rows.map(r => `
+        <tr>
+          <td class="fw-semibold">${escapeHtml(r.student_name)} ${r.is_demo_mode ? '<span class="badge badge-demo ms-1">Demo</span>' : ''}</td>
+          <td>${escapeHtml(r.job_role)}</td>
+          <td><span class="badge bg-light text-dark border">${escapeHtml(r.category)}</span></td>
+          <td>${escapeHtml(r.difficulty)}</td>
+          <td><span class="badge ${r.status === 'completed' ? 'bg-success' : 'bg-warning text-dark'}">${escapeHtml(r.status)}</span></td>
+          <td class="fw-bold">${r.overall_score !== null && r.overall_score !== undefined ? r.overall_score + '%' : '-'}</td>
+        </tr>
+      `).join("");
+    } catch (err) {
+      showToast(err.message, "danger");
+    }
+  }
+</script>
+{% endblock %}

@@ -1,0 +1,142 @@
+{% extends "base.html" %}
+{% block title %}Career Analysis — CareerCompass{% endblock %}
+{% block page_title %}Agent 1: Career Analysis &amp; Recommendations{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
+  <div>
+    <h3 class="fw-bold mb-1">Career Analysis &amp; Job Role Recommendations</h3>
+    <p class="text-muted mb-0">Select a student to generate AI-powered career path recommendations with compatibility scores.</p>
+  </div>
+  <div id="careerModeBadge"></div>
+</div>
+
+<!-- Run Career Analysis Card -->
+<div class="cc-card p-4 mb-4">
+  <div class="row g-3 align-items-end">
+    <div class="col-md-5">
+      <label class="form-label fw-semibold">Select Student</label>
+      <select id="careerStudentSelect" class="form-select"></select>
+    </div>
+    <div class="col-md-3">
+      <label class="form-label fw-semibold">Filter Category</label>
+      <select id="filterCategory" class="form-select" onchange="loadRecommendations()">
+        <option value="">All Categories</option>
+        <option value="Technical">Technical Roles</option>
+        <option value="Non-Technical">Non-Technical Roles</option>
+      </select>
+    </div>
+    <div class="col-md-2">
+      <label class="form-label fw-semibold">Experience Level</label>
+      <select id="filterLevel" class="form-select" onchange="loadRecommendations()">
+        <option value="">All Levels</option>
+        <option value="Entry-Level">Entry-Level</option>
+        <option value="Internship">Internship</option>
+      </select>
+    </div>
+    <div class="col-md-2 d-grid">
+      <button id="analyzeCareerBtn" class="btn btn-gradient" onclick="runCareerAnalysis()">
+        <i class="fa-solid fa-wand-magic-sparkles me-1"></i> Analyze
+      </button>
+    </div>
+  </div>
+</div>
+
+<div id="careerSummaryBox" class="alert alert-info d-none mb-4"></div>
+
+<!-- Recommendations Grid -->
+<div class="row g-4" id="recommendationsGrid">
+  <div class="col-12 text-center py-4 text-muted">Loading saved career recommendations...</div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  document.addEventListener("DOMContentLoaded", async () => {
+    await populateStudentSelect("careerStudentSelect");
+    loadRecommendations();
+  });
+
+  async function runCareerAnalysis() {
+    const sid = document.getElementById("careerStudentSelect").value;
+    if (!sid) return showToast("Please select a student first.", "warning");
+
+    const btn = document.getElementById("analyzeCareerBtn");
+    btn.disabled = true;
+    btn.innerHTML = `<span class="spinner-border spinner-border-sm me-1"></span> Analyzing...`;
+
+    try {
+      const res = await apiFetch("/api/career/analyze", {
+        method: "POST",
+        body: JSON.stringify({ student_id: sid }),
+      });
+      document.getElementById("careerModeBadge").innerHTML = renderModeBadge(res.is_demo_mode, res.mode_label);
+      const sumBox = document.getElementById("careerSummaryBox");
+      if (res.student_summary) {
+        sumBox.textContent = res.student_summary;
+        sumBox.classList.remove("d-none");
+      }
+      showToast("Career analysis completed and saved.");
+      loadRecommendations(sid);
+    } catch (err) {
+      showToast(err.message, "danger");
+    } finally {
+      btn.disabled = false;
+      btn.innerHTML = `<i class="fa-solid fa-wand-magic-sparkles me-1"></i> Analyze`;
+    }
+  }
+
+  async function loadRecommendations(forceSid = null) {
+    const sid = forceSid || document.getElementById("careerStudentSelect").value;
+    const cat = encodeURIComponent(document.getElementById("filterCategory").value);
+    const lvl = encodeURIComponent(document.getElementById("filterLevel").value);
+
+    try {
+      const res = await apiFetch(`/api/career/recommendations?student_id=${sid}&category=${cat}&experience_level=${lvl}`);
+      const recs = res.recommendations || [];
+      const grid = document.getElementById("recommendationsGrid");
+      if (!recs.length) {
+        grid.innerHTML = `<div class="col-12 text-center py-5 text-muted">No career recommendations match the current filter. Select a student and click <strong>Analyze</strong>.</div>`;
+        return;
+      }
+
+      grid.innerHTML = recs.map(r => `
+        <div class="col-lg-6">
+          <div class="cc-card cc-card-hover p-4 h-100 d-flex flex-column">
+            <div class="d-flex justify-content-between align-items-start mb-2">
+              <div>
+                <h5 class="fw-bold mb-1">${escapeHtml(r.job_role)}</h5>
+                <small class="text-muted">${escapeHtml(r.student_name)} • ${escapeHtml(r.category)} • ${escapeHtml(r.experience_level)}</small>
+              </div>
+              <div class="text-end">
+                <span class="badge bg-primary fs-6">${r.compatibility_score}% Match</span>
+                ${r.is_demo_mode ? '<div class="mt-1"><span class="badge badge-demo">Demo Mode</span></div>' : ''}
+              </div>
+            </div>
+            <p class="small text-secondary mb-2">${escapeHtml(r.description)}</p>
+            <div class="bg-light rounded p-2.5 mb-3 small">
+              <strong>Why Recommended:</strong> ${escapeHtml(r.reason)}
+            </div>
+            <div class="mb-2">
+              <strong class="small">Required Technical Skills:</strong><br/>
+              ${(r.required_technical_skills || []).map(s => `<span class="skill-pill">${escapeHtml(s)}</span>`).join("")}
+            </div>
+            <div class="mb-3">
+              <strong class="small">Required Soft Skills:</strong><br/>
+              ${(r.required_soft_skills || []).map(s => `<span class="skill-pill">${escapeHtml(s)}</span>`).join("")}
+            </div>
+            ${(r.career_suggestions || []).length ? `
+              <div class="mt-auto pt-2 border-top small">
+                <strong>Entry-Level Suggestions:</strong>
+                <ul class="mb-0 ps-3">${r.career_suggestions.map(c => `<li>${escapeHtml(c)}</li>`).join("")}</ul>
+              </div>
+            ` : ''}
+          </div>
+        </div>
+      `).join("");
+    } catch (err) {
+      showToast(err.message, "danger");
+    }
+  }
+</script>
+{% endblock %}

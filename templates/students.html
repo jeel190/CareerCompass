@@ -1,0 +1,338 @@
+{% extends "base.html" %}
+{% block title %}Students — CareerCompass{% endblock %}
+{% block page_title %}Student Management{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
+  <div>
+    <h3 class="fw-bold mb-1">Student Directory</h3>
+    <p class="text-muted mb-0">Add, search, filter, edit, and inspect student profiles stored in SQLite.</p>
+  </div>
+  <button class="btn btn-gradient" onclick="openStudentModal()">
+    <i class="fa-solid fa-user-plus me-1"></i> Add New Student
+  </button>
+</div>
+
+<!-- Search & Filters -->
+<div class="cc-card p-3 mb-4">
+  <div class="row g-2 align-items-center">
+    <div class="col-md-4">
+      <div class="input-group">
+        <span class="input-group-text bg-white"><i class="fa-solid fa-magnifying-glass text-muted"></i></span>
+        <input type="text" id="searchInput" class="form-control" placeholder="Search by student name or role..." oninput="loadStudents()" />
+      </div>
+    </div>
+    <div class="col-md-3">
+      <select id="deptFilter" class="form-select" onchange="loadStudents()">
+        <option value="">All Departments</option>
+        <option value="Computer Science">Computer Science</option>
+        <option value="Information Technology">Information Technology</option>
+        <option value="Electronics & Communication">Electronics &amp; Communication</option>
+        <option value="Mechanical Engineering">Mechanical Engineering</option>
+      </select>
+    </div>
+    <div class="col-md-3">
+      <input type="text" id="skillFilter" class="form-control" placeholder="Filter by skill (e.g. Python)" oninput="loadStudents()" />
+    </div>
+    <div class="col-md-2 d-grid">
+      <button class="btn btn-outline-secondary" onclick="resetFilters()">Reset</button>
+    </div>
+  </div>
+</div>
+
+<!-- Students Table -->
+<div class="cc-card p-3">
+  <div class="table-responsive">
+    <table class="table table-hover align-middle mb-0">
+      <thead class="table-light">
+        <tr>
+          <th>Student</th>
+          <th>Department &amp; Year</th>
+          <th>CGPA</th>
+          <th>Technical Skills</th>
+          <th>Preferred Role</th>
+          <th class="text-end">Actions</th>
+        </tr>
+      </thead>
+      <tbody id="studentsTableBody">
+        <tr><td colspan="6" class="text-center py-4 text-muted">Loading students...</td></tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<!-- Add / Edit Student Modal -->
+<div class="modal fade" id="studentModal" tabindex="-1">
+  <div class="modal-dialog modal-lg modal-dialog-scrollable">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title fw-bold" id="studentModalTitle">Add New Student</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body">
+        <form id="studentForm">
+          <input type="hidden" id="studentId" />
+          <div class="row g-3">
+            <div class="col-md-6">
+              <label class="form-label fw-medium">Student Name *</label>
+              <input type="text" id="fName" class="form-control" required />
+            </div>
+            <div class="col-md-6">
+              <label class="form-label fw-medium">Email *</label>
+              <input type="email" id="fEmail" class="form-control" required />
+            </div>
+            <div class="col-md-4">
+              <label class="form-label fw-medium">Phone Number *</label>
+              <input type="text" id="fPhone" class="form-control" required />
+            </div>
+            <div class="col-md-8">
+              <label class="form-label fw-medium">College Name *</label>
+              <input type="text" id="fCollege" class="form-control" required />
+            </div>
+            <div class="col-md-4">
+              <label class="form-label fw-medium">Department *</label>
+              <input type="text" id="fDepartment" class="form-control" placeholder="Computer Science" required />
+            </div>
+            <div class="col-md-4">
+              <label class="form-label fw-medium">Degree *</label>
+              <input type="text" id="fDegree" class="form-control" placeholder="B.Tech Computer Science" required />
+            </div>
+            <div class="col-md-2">
+              <label class="form-label fw-medium">Grad Year *</label>
+              <input type="number" id="fGradYear" class="form-control" value="2027" min="2000" max="2035" required />
+            </div>
+            <div class="col-md-2">
+              <label class="form-label fw-medium">CGPA *</label>
+              <input type="number" id="fCgpa" class="form-control" step="0.01" min="0" max="10" required />
+            </div>
+            <div class="col-md-6">
+              <label class="form-label fw-medium">Technical Skills (comma-separated)</label>
+              <input type="text" id="fTechSkills" class="form-control" placeholder="Python, SQL, HTML, CSS" />
+            </div>
+            <div class="col-md-6">
+              <label class="form-label fw-medium">Soft Skills (comma-separated)</label>
+              <input type="text" id="fSoftSkills" class="form-control" placeholder="Communication, Teamwork" />
+            </div>
+            <div class="col-md-6">
+              <label class="form-label fw-medium">Projects (comma-separated titles)</label>
+              <input type="text" id="fProjects" class="form-control" placeholder="Student Management System" />
+            </div>
+            <div class="col-md-6">
+              <label class="form-label fw-medium">Certifications (comma-separated)</label>
+              <input type="text" id="fCerts" class="form-control" placeholder="Python for Everybody" />
+            </div>
+            <div class="col-md-6">
+              <label class="form-label fw-medium">Career Interests</label>
+              <input type="text" id="fInterests" class="form-control" placeholder="Artificial Intelligence, Web Dev" />
+            </div>
+            <div class="col-md-6">
+              <label class="form-label fw-medium">Preferred Job Role</label>
+              <input type="text" id="fRole" class="form-control" placeholder="Python Developer" />
+            </div>
+          </div>
+        </form>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+        <button class="btn btn-gradient" onclick="saveStudent()">Save Student</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Profile View Modal -->
+<div class="modal fade" id="profileModal" tabindex="-1">
+  <div class="modal-dialog modal-lg">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title fw-bold">Student Profile</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body" id="profileModalBody"></div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  let studentModalObj, profileModalObj;
+
+  document.addEventListener("DOMContentLoaded", () => {
+    studentModalObj = new bootstrap.Modal(document.getElementById("studentModal"));
+    profileModalObj = new bootstrap.Modal(document.getElementById("profileModal"));
+    loadStudents();
+
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("action") === "add") {
+      openStudentModal();
+    }
+  });
+
+  function resetFilters() {
+    document.getElementById("searchInput").value = "";
+    document.getElementById("deptFilter").value = "";
+    document.getElementById("skillFilter").value = "";
+    loadStudents();
+  }
+
+  async function loadStudents() {
+    const search = encodeURIComponent(document.getElementById("searchInput").value.trim());
+    const dept = encodeURIComponent(document.getElementById("deptFilter").value);
+    const skill = encodeURIComponent(document.getElementById("skillFilter").value.trim());
+
+    try {
+      const res = await apiFetch(`/api/students?search=${search}&department=${dept}&skill=${skill}`);
+      const tbody = document.getElementById("studentsTableBody");
+      const students = res.students || [];
+      if (!students.length) {
+        tbody.innerHTML = `<tr><td colspan="6" class="text-center py-4 text-muted">No matching students found.</td></tr>`;
+        return;
+      }
+      tbody.innerHTML = students.map(s => `
+        <tr>
+          <td>
+            <div class="fw-semibold">${escapeHtml(s.name)} ${s.is_demo ? '<span class="badge badge-demo ms-1">Demo Data</span>' : ''}</div>
+            <small class="text-muted">${escapeHtml(s.email)}</small>
+          </td>
+          <td>
+            <div>${escapeHtml(s.department)}</div>
+            <small class="text-muted">${escapeHtml(s.degree)} (${s.graduation_year})</small>
+          </td>
+          <td><span class="badge bg-primary bg-opacity-10 text-primary">${s.cgpa}</span></td>
+          <td>${(s.technical_skills || []).slice(0, 4).map(sk => `<span class="skill-pill">${escapeHtml(sk)}</span>`).join("")}</td>
+          <td><span class="fw-medium">${escapeHtml(s.preferred_job_role || "-")}</span></td>
+          <td class="text-end text-nowrap">
+            <button class="btn btn-sm btn-outline-primary me-1" onclick="viewProfile(${s.id})" title="View Profile"><i class="fa-solid fa-eye"></i></button>
+            <button class="btn btn-sm btn-outline-secondary me-1" onclick="editStudent(${s.id})" title="Edit"><i class="fa-solid fa-pen"></i></button>
+            <button class="btn btn-sm btn-outline-danger" onclick="deleteStudent(${s.id}, '${escapeHtml(s.name)}')" title="Delete"><i class="fa-solid fa-trash"></i></button>
+          </td>
+        </tr>
+      `).join("");
+    } catch (err) {
+      showToast(err.message, "danger");
+    }
+  }
+
+  function openStudentModal() {
+    document.getElementById("studentModalTitle").textContent = "Add New Student";
+    document.getElementById("studentForm").reset();
+    document.getElementById("studentId").value = "";
+    studentModalObj.show();
+  }
+
+  async function editStudent(id) {
+    try {
+      const res = await apiFetch(`/api/students/${id}`);
+      const s = res.student;
+      document.getElementById("studentModalTitle").textContent = `Edit Student: ${s.name}`;
+      document.getElementById("studentId").value = s.id;
+      document.getElementById("fName").value = s.name;
+      document.getElementById("fEmail").value = s.email;
+      document.getElementById("fPhone").value = s.phone;
+      document.getElementById("fCollege").value = s.college_name;
+      document.getElementById("fDepartment").value = s.department;
+      document.getElementById("fDegree").value = s.degree;
+      document.getElementById("fGradYear").value = s.graduation_year;
+      document.getElementById("fCgpa").value = s.cgpa;
+      document.getElementById("fTechSkills").value = (s.technical_skills || []).map(x => x.skill_name).join(", ");
+      document.getElementById("fSoftSkills").value = (s.soft_skills || []).map(x => x.skill_name).join(", ");
+      document.getElementById("fProjects").value = (s.projects || []).map(x => x.title).join(", ");
+      document.getElementById("fCerts").value = (s.certifications || []).map(x => x.name).join(", ");
+      document.getElementById("fInterests").value = s.career_interests || "";
+      document.getElementById("fRole").value = s.preferred_job_role || "";
+      studentModalObj.show();
+    } catch (err) {
+      showToast(err.message, "danger");
+    }
+  }
+
+  async function saveStudent() {
+    const id = document.getElementById("studentId").value;
+    const payload = {
+      name: document.getElementById("fName").value,
+      email: document.getElementById("fEmail").value,
+      phone: document.getElementById("fPhone").value,
+      college_name: document.getElementById("fCollege").value,
+      department: document.getElementById("fDepartment").value,
+      degree: document.getElementById("fDegree").value,
+      graduation_year: document.getElementById("fGradYear").value,
+      cgpa: document.getElementById("fCgpa").value,
+      technical_skills: document.getElementById("fTechSkills").value,
+      soft_skills: document.getElementById("fSoftSkills").value,
+      projects: document.getElementById("fProjects").value,
+      certifications: document.getElementById("fCerts").value,
+      career_interests: document.getElementById("fInterests").value,
+      preferred_job_role: document.getElementById("fRole").value,
+    };
+
+    try {
+      if (id) {
+        await apiFetch(`/api/students/${id}`, { method: "PUT", body: JSON.stringify(payload) });
+        showToast("Student updated successfully.");
+      } else {
+        await apiFetch("/api/students", { method: "POST", body: JSON.stringify(payload) });
+        showToast("Student added successfully.");
+      }
+      studentModalObj.hide();
+      loadStudents();
+    } catch (err) {
+      showToast(err.message, "danger");
+    }
+  }
+
+  async function deleteStudent(id, name) {
+    if (!confirm(`Are you sure you want to delete ${name}?`)) return;
+    try {
+      await apiFetch(`/api/students/${id}`, { method: "DELETE" });
+      showToast("Student deleted.");
+      loadStudents();
+    } catch (err) {
+      showToast(err.message, "danger");
+    }
+  }
+
+  async function viewProfile(id) {
+    try {
+      const res = await apiFetch(`/api/students/${id}`);
+      const s = res.student;
+      document.getElementById("profileModalBody").innerHTML = `
+        <div class="d-flex justify-content-between align-items-start mb-3">
+          <div>
+            <h4 class="fw-bold mb-0">${escapeHtml(s.name)} ${s.is_demo ? '<span class="badge badge-demo ms-1">Demo Data</span>' : ''}</h4>
+            <p class="text-muted mb-0">${escapeHtml(s.degree)} • ${escapeHtml(s.department)} • Class of ${s.graduation_year}</p>
+          </div>
+          <span class="badge bg-primary fs-6">CGPA: ${s.cgpa}</span>
+        </div>
+        <div class="row g-3 mb-3 small">
+          <div class="col-md-6"><strong>Email:</strong> ${escapeHtml(s.email)}</div>
+          <div class="col-md-6"><strong>Phone:</strong> ${escapeHtml(s.phone)}</div>
+          <div class="col-md-6"><strong>College:</strong> ${escapeHtml(s.college_name)}</div>
+          <div class="col-md-6"><strong>Preferred Role:</strong> ${escapeHtml(s.preferred_job_role || '-')}</div>
+          <div class="col-12"><strong>Career Interests:</strong> ${escapeHtml(s.career_interests || '-')}</div>
+        </div>
+        <hr />
+        <div class="mb-3">
+          <strong>Technical Skills:</strong><br/>
+          ${(s.technical_skills || []).map(x => `<span class="skill-pill">${escapeHtml(x.skill_name)}</span>`).join("") || '<span class="text-muted">None</span>'}
+        </div>
+        <div class="mb-3">
+          <strong>Soft Skills:</strong><br/>
+          ${(s.soft_skills || []).map(x => `<span class="skill-pill">${escapeHtml(x.skill_name)}</span>`).join("") || '<span class="text-muted">None</span>'}
+        </div>
+        <div class="mb-3">
+          <strong>Projects:</strong>
+          <ul class="mb-0 mt-1">${(s.projects || []).map(p => `<li><strong>${escapeHtml(p.title)}</strong> ${p.technologies_used ? `(${escapeHtml(p.technologies_used)})` : ''} — ${escapeHtml(p.description)}</li>`).join("") || '<li class="text-muted">None</li>'}</ul>
+        </div>
+        <div>
+          <strong>Certifications:</strong>
+          <ul class="mb-0 mt-1">${(s.certifications || []).map(c => `<li>${escapeHtml(c.name)} ${c.issuer ? `— ${escapeHtml(c.issuer)}` : ''}</li>`).join("") || '<li class="text-muted">None</li>'}</ul>
+        </div>
+      `;
+      profileModalObj.show();
+    } catch (err) {
+      showToast(err.message, "danger");
+    }
+  }
+</script>
+{% endblock %}

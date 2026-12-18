@@ -1,0 +1,194 @@
+{% extends "base.html" %}
+{% block title %}Skill Gap Analysis — CareerCompass{% endblock %}
+{% block page_title %}Agent 2: Skill Gap Analysis{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
+  <div>
+    <h3 class="fw-bold mb-1">Skill Gap Analysis</h3>
+    <p class="text-muted mb-0">Compare a student's existing skills against target job role benchmarks with transparent scoring criteria.</p>
+  </div>
+  <div id="sgModeBadge"></div>
+</div>
+
+<div class="cc-card p-4 mb-4">
+  <div class="row g-3 align-items-end">
+    <div class="col-md-5">
+      <label class="form-label fw-semibold">Select Student</label>
+      <select id="sgStudentSelect" class="form-select" onchange="prefillRole()"></select>
+    </div>
+    <div class="col-md-5">
+      <label class="form-label fw-semibold">Target Job Role</label>
+      <input type="text" id="sgTargetRole" class="form-control" placeholder="e.g. Python Developer, Data Analyst" />
+    </div>
+    <div class="col-md-2 d-grid">
+      <button id="sgAnalyzeBtn" class="btn btn-gradient" onclick="runSkillGap()">
+        <i class="fa-solid fa-magnifying-glass-chart me-1"></i> Analyze Gap
+      </button>
+    </div>
+  </div>
+</div>
+
+<div id="sgResultSection" class="d-none">
+  <div class="row g-4 mb-4">
+    <div class="col-lg-5">
+      <div class="cc-card p-4 h-100">
+        <h5 class="fw-bold mb-3">Readiness &amp; Gap Metrics</h5>
+        <div class="mb-3">
+          <div class="d-flex justify-content-between small fw-semibold mb-1">
+            <span>Placement Readiness Score</span>
+            <span id="sgReadinessLabel" class="text-success">0%</span>
+          </div>
+          <div class="progress" style="height: 12px;">
+            <div id="sgReadinessBar" class="progress-bar bg-success" style="width: 0%"></div>
+          </div>
+        </div>
+        <div class="mb-3">
+          <div class="d-flex justify-content-between small fw-semibold mb-1">
+            <span>Skill Gap Percentage</span>
+            <span id="sgGapLabel" class="text-danger">0%</span>
+          </div>
+          <div class="progress" style="height: 12px;">
+            <div id="sgGapBar" class="progress-bar bg-danger" style="width: 0%"></div>
+          </div>
+        </div>
+        <div class="alert alert-light border small mb-2">
+          <strong>Score Basis:</strong> <span id="sgScoreBasis"></span>
+        </div>
+        <div class="small">
+          <strong>Evaluation Criteria:</strong>
+          <ul id="sgCriteriaList" class="mb-0 mt-1 ps-3"></ul>
+        </div>
+      </div>
+    </div>
+
+    <div class="col-lg-7">
+      <div class="cc-card p-4 h-100">
+        <h5 class="fw-bold mb-3">Skill Comparison Chart (Current vs Required)</h5>
+        <div style="height: 270px;">
+          <canvas id="sgChart"></canvas>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="row g-4 mb-4">
+    <div class="col-md-4">
+      <div class="cc-card p-4 h-100">
+        <h6 class="fw-bold text-success mb-2"><i class="fa-solid fa-circle-check me-1"></i> Existing Skills</h6>
+        <div id="sgExisting"></div>
+      </div>
+    </div>
+    <div class="col-md-4">
+      <div class="cc-card p-4 h-100">
+        <h6 class="fw-bold text-danger mb-2"><i class="fa-solid fa-circle-xmark me-1"></i> Missing Skills</h6>
+        <div id="sgMissing"></div>
+      </div>
+    </div>
+    <div class="col-md-4">
+      <div class="cc-card p-4 h-100">
+        <h6 class="fw-bold text-primary mb-2"><i class="fa-solid fa-lightbulb me-1"></i> Recommended Skills &amp; Weak Areas</h6>
+        <div id="sgRecommended" class="mb-2"></div>
+        <ul id="sgWeakAreas" class="small text-muted mb-0 ps-3"></ul>
+      </div>
+    </div>
+  </div>
+
+  <div class="cc-card p-4">
+    <h5 class="fw-bold mb-2">Detailed Skill Gap Report</h5>
+    <p id="sgDetailedReport" class="mb-0 text-secondary"></p>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  let sgChartInstance = null;
+
+  document.addEventListener("DOMContentLoaded", async () => {
+    await populateStudentSelect("sgStudentSelect");
+    // Load latest saved analysis on page open
+    try {
+      const res = await apiFetch("/api/skill-gap/history");
+      if (res.history && res.history.length) {
+        renderSkillGap(res.history[0], res.history[0].is_demo_mode, res.history[0].is_demo_mode ? "DEMO MODE (Saved Record)" : "Google Gemini AI");
+      }
+    } catch (e) {}
+  });
+
+  function prefillRole() {
+    const sel = document.getElementById("sgStudentSelect");
+    const opt = sel.options[sel.selectedIndex];
+    if (opt && opt.dataset.role) {
+      document.getElementById("sgTargetRole").value = opt.dataset.role;
+    }
+  }
+
+  async function runSkillGap() {
+    const sid = document.getElementById("sgStudentSelect").value;
+    const role = document.getElementById("sgTargetRole").value.trim();
+    if (!sid || !role) return showToast("Please select a student and enter a target role.", "warning");
+
+    const btn = document.getElementById("sgAnalyzeBtn");
+    btn.disabled = true;
+    btn.innerHTML = `<span class="spinner-border spinner-border-sm me-1"></span> Analyzing...`;
+
+    try {
+      const res = await apiFetch("/api/skill-gap/analyze", {
+        method: "POST",
+        body: JSON.stringify({ student_id: sid, target_role: role }),
+      });
+      renderSkillGap(res.analysis, res.is_demo_mode, res.mode_label);
+      showToast("Skill gap analysis generated.");
+    } catch (err) {
+      showToast(err.message, "danger");
+    } finally {
+      btn.disabled = false;
+      btn.innerHTML = `<i class="fa-solid fa-magnifying-glass-chart me-1"></i> Analyze Gap`;
+    }
+  }
+
+  function renderSkillGap(a, isDemo, modeLabel) {
+    document.getElementById("sgModeBadge").innerHTML = renderModeBadge(isDemo, modeLabel);
+    document.getElementById("sgResultSection").classList.remove("d-none");
+
+    const ready = Math.round(a.readiness_score || 0);
+    const gap = Math.round(a.gap_percentage || 0);
+    document.getElementById("sgReadinessLabel").textContent = `${ready}%`;
+    document.getElementById("sgReadinessBar").style.width = `${ready}%`;
+    document.getElementById("sgGapLabel").textContent = `${gap}%`;
+    document.getElementById("sgGapBar").style.width = `${gap}%`;
+    document.getElementById("sgScoreBasis").textContent = a.score_basis || "";
+
+    document.getElementById("sgCriteriaList").innerHTML = (a.evaluation_criteria || [])
+      .map(c => `<li>${escapeHtml(c)}</li>`).join("");
+    document.getElementById("sgExisting").innerHTML = (a.existing_skills || [])
+      .map(s => `<span class="skill-pill skill-pill-match">${escapeHtml(s)}</span>`).join("") || '<span class="text-muted small">None</span>';
+    document.getElementById("sgMissing").innerHTML = (a.missing_skills || [])
+      .map(s => `<span class="skill-pill skill-pill-missing">${escapeHtml(s)}</span>`).join("") || '<span class="text-muted small">None</span>';
+    document.getElementById("sgRecommended").innerHTML = (a.recommended_skills || [])
+      .map(s => `<span class="skill-pill">${escapeHtml(s)}</span>`).join("");
+    document.getElementById("sgWeakAreas").innerHTML = (a.weak_areas || [])
+      .map(w => `<li>${escapeHtml(w)}</li>`).join("");
+    document.getElementById("sgDetailedReport").textContent = a.detailed_report || "";
+
+    const comp = a.skill_comparison || [];
+    if (sgChartInstance) sgChartInstance.destroy();
+    sgChartInstance = new Chart(document.getElementById("sgChart"), {
+      type: "bar",
+      data: {
+        labels: comp.map(c => c.skill),
+        datasets: [
+          { label: "Current Level", data: comp.map(c => c.current_level), backgroundColor: "#4f46e5", borderRadius: 6 },
+          { label: "Required Level", data: comp.map(c => c.required_level), backgroundColor: "#cbd5e1", borderRadius: 6 },
+        ]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        scales: { y: { beginAtZero: true, max: 100 } }
+      }
+    });
+  }
+</script>
+{% endblock %}

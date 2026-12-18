@@ -1,0 +1,23 @@
+# Environment variables (never commit API keys!)
+.env
+
+# Virtual environment
+venv/
+.venv/
+
+# Python cache
+__pycache__/
+*.pyc
+*.pyo
+
+# Local SQLite database & generated files
+database/*.db
+uploads/*
+generated_resumes/*
+!uploads/.gitkeep
+!generated_resumes/.gitkeep
+
+# IDE / OS
+.vscode/
+.DS_Store
+Thumbs.db

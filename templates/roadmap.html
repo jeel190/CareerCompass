@@ -1,0 +1,156 @@
+{% extends "base.html" %}
+{% block title %}Learning Roadmaps — CareerCompass{% endblock %}
+{% block page_title %}Agent 3: Personalized Learning Roadmap{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
+  <div>
+    <h3 class="fw-bold mb-1">Personalized Learning Roadmaps</h3>
+    <p class="text-muted mb-0">Generate 30, 60, or 90-day study plans, track weekly tasks, and export PDF reports.</p>
+  </div>
+  <div id="rmModeBadge"></div>
+</div>
+
+<div class="cc-card p-4 mb-4">
+  <div class="row g-3 align-items-end">
+    <div class="col-md-4">
+      <label class="form-label fw-semibold">Select Student</label>
+      <select id="rmStudentSelect" class="form-select" onchange="prefillRmRole()"></select>
+    </div>
+    <div class="col-md-4">
+      <label class="form-label fw-semibold">Target Job Role</label>
+      <input type="text" id="rmTargetRole" class="form-control" placeholder="e.g. Python Developer" />
+    </div>
+    <div class="col-md-2">
+      <label class="form-label fw-semibold">Duration</label>
+      <select id="rmDuration" class="form-select">
+        <option value="30">30 Days</option>
+        <option value="60">60 Days</option>
+        <option value="90">90 Days</option>
+      </select>
+    </div>
+    <div class="col-md-2 d-grid">
+      <button id="rmGenerateBtn" class="btn btn-gradient" onclick="generateRoadmap()">
+        <i class="fa-solid fa-route me-1"></i> Generate
+      </button>
+    </div>
+  </div>
+</div>
+
+<div id="roadmapsContainer" class="d-flex flex-column gap-4">
+  <div class="text-center py-4 text-muted">Loading roadmaps...</div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  document.addEventListener("DOMContentLoaded", async () => {
+    await populateStudentSelect("rmStudentSelect");
+    loadRoadmaps();
+  });
+
+  function prefillRmRole() {
+    const sel = document.getElementById("rmStudentSelect");
+    const opt = sel.options[sel.selectedIndex];
+    if (opt && opt.dataset.role) document.getElementById("rmTargetRole").value = opt.dataset.role;
+  }
+
+  async function generateRoadmap() {
+    const sid = document.getElementById("rmStudentSelect").value;
+    const role = document.getElementById("rmTargetRole").value.trim();
+    const duration = parseInt(document.getElementById("rmDuration").value, 10);
+    if (!sid || !role) return showToast("Please select a student and enter a target role.", "warning");
+
+    const btn = document.getElementById("rmGenerateBtn");
+    btn.disabled = true;
+    btn.innerHTML = `<span class="spinner-border spinner-border-sm me-1"></span> Creating...`;
+
+    try {
+      const res = await apiFetch("/api/roadmaps/generate", {
+        method: "POST",
+        body: JSON.stringify({ student_id: sid, target_role: role, duration_days: duration }),
+      });
+      document.getElementById("rmModeBadge").innerHTML = renderModeBadge(res.is_demo_mode, res.mode_label);
+      showToast("Learning roadmap generated and saved.");
+      loadRoadmaps();
+    } catch (err) {
+      showToast(err.message, "danger");
+    } finally {
+      btn.disabled = false;
+      btn.innerHTML = `<i class="fa-solid fa-route me-1"></i> Generate`;
+    }
+  }
+
+  async function loadRoadmaps() {
+    try {
+      const res = await apiFetch("/api/roadmaps");
+      const list = res.roadmaps || [];
+      const container = document.getElementById("roadmapsContainer");
+      if (!list.length) {
+        container.innerHTML = `<div class="cc-card p-5 text-center text-muted">No roadmaps yet. Select a student above to generate one.</div>`;
+        return;
+      }
+
+      container.innerHTML = list.map(rm => `
+        <div class="cc-card p-4">
+          <div class="d-flex flex-wrap justify-content-between align-items-start gap-3 mb-3">
+            <div>
+              <h5 class="fw-bold mb-1">${escapeHtml(rm.title)} ${rm.is_demo_mode ? '<span class="badge badge-demo ms-1">Demo Mode</span>' : ''}</h5>
+              <small class="text-muted">Student: <strong>${escapeHtml(rm.student_name)}</strong> • Target: ${escapeHtml(rm.target_role)} • ${rm.duration_days} Days</small>
+            </div>
+            <div class="d-flex align-items-center gap-2">
+              <span class="badge bg-success bg-opacity-10 text-success px-3 py-2">${rm.progress_pct}% Completed</span>
+              <a href="/api/roadmaps/${rm.id}/pdf" class="btn btn-sm btn-outline-primary">
+                <i class="fa-solid fa-file-pdf me-1"></i> Download PDF
+              </a>
+            </div>
+          </div>
+          <p class="small text-secondary mb-3">${escapeHtml(rm.summary)}</p>
+          <div class="progress mb-3" style="height: 8px;">
+            <div class="progress-bar bg-primary" style="width: ${rm.progress_pct}%"></div>
+          </div>
+
+          <div class="list-group mb-3">
+            ${(rm.tasks || []).map(t => `
+              <label class="list-group-item d-flex align-items-start gap-3 cursor-pointer">
+                <input class="form-check-input mt-1" type="checkbox" ${t.status === 'completed' ? 'checked' : ''} onchange="toggleTask(${t.id})" />
+                <div class="flex-grow-1">
+                  <div class="d-flex justify-content-between">
+                    <span class="fw-semibold ${t.status === 'completed' ? 'text-decoration-line-through text-muted' : ''}">
+                      Week ${t.week_number} (${escapeHtml(t.day_range)}): ${escapeHtml(t.title)}
+                    </span>
+                    <span class="badge bg-light text-dark border">${escapeHtml(t.task_type)}</span>
+                  </div>
+                  <small class="text-muted">${escapeHtml(t.description)}</small>
+                </div>
+              </label>
+            `).join("")}
+          </div>
+
+          <div class="row g-3 small">
+            <div class="col-md-6">
+              <strong>Recommended Practical Projects:</strong>
+              <ul class="mb-0 mt-1 ps-3">${(rm.recommended_projects || []).map(p => `<li>${escapeHtml(p)}</li>`).join("")}</ul>
+            </div>
+            <div class="col-md-6">
+              <strong>Suggested Learning Resources:</strong>
+              <ul class="mb-0 mt-1 ps-3">${(rm.learning_resources || []).map(r => `<li>${escapeHtml(r)}</li>`).join("")}</ul>
+            </div>
+          </div>
+        </div>
+      `).join("");
+    } catch (err) {
+      showToast(err.message, "danger");
+    }
+  }
+
+  async function toggleTask(taskId) {
+    try {
+      await apiFetch(`/api/roadmaps/tasks/${taskId}/toggle`, { method: "POST" });
+      loadRoadmaps();
+    } catch (err) {
+      showToast(err.message, "danger");
+    }
+  }
+</script>
+{% endblock %}

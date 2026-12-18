@@ -1,0 +1,133 @@
+{% extends "base.html" %}
+{% block title %}Reports &amp; Analytics — CareerCompass{% endblock %}
+{% block page_title %}Placement Reports &amp; Analytics{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
+  <div>
+    <h3 class="fw-bold mb-1">Reports &amp; Placement Analytics</h3>
+    <p class="text-muted mb-0">Department-wide placement readiness, skill gaps, roadmap completion, and interview metrics from SQLite.</p>
+  </div>
+  <a href="/api/reports/pdf" class="btn btn-gradient">
+    <i class="fa-solid fa-file-pdf me-1"></i> Download Analytics PDF
+  </a>
+</div>
+
+<div class="row g-3 mb-4" id="repKpis"></div>
+
+<div class="row g-4 mb-4">
+  <div class="col-lg-4">
+    <div class="cc-card p-4 h-100">
+      <h6 class="fw-bold mb-3">Most Recommended Job Roles</h6>
+      <div style="height: 240px;"><canvas id="repRolesChart"></canvas></div>
+    </div>
+  </div>
+  <div class="col-lg-4">
+    <div class="cc-card p-4 h-100">
+      <h6 class="fw-bold mb-3">Common Skill Gaps</h6>
+      <div style="height: 240px;"><canvas id="repGapsChart"></canvas></div>
+    </div>
+  </div>
+  <div class="col-lg-4">
+    <div class="cc-card p-4 h-100">
+      <h6 class="fw-bold mb-3">Mock Interview Performance (Avg)</h6>
+      <div style="height: 240px;"><canvas id="repIvChart"></canvas></div>
+    </div>
+  </div>
+</div>
+
+<div class="cc-card p-4">
+  <h5 class="fw-bold mb-3">Student Placement Readiness Summary</h5>
+  <div class="table-responsive">
+    <table class="table table-hover align-middle mb-0">
+      <thead class="table-light">
+        <tr>
+          <th>Student</th>
+          <th>Department</th>
+          <th>CGPA</th>
+          <th>Skill Readiness</th>
+          <th>Interview Score</th>
+          <th>Resumes</th>
+          <th>Status</th>
+        </tr>
+      </thead>
+      <tbody id="repReadinessBody"></tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  document.addEventListener("DOMContentLoaded", loadAnalytics);
+
+  async function loadAnalytics() {
+    try {
+      const res = await apiFetch("/api/reports/analytics");
+      const d = res.data;
+      const ov = d.overview;
+
+      document.getElementById("repKpis").innerHTML = [
+        ["Students Analyzed", ov.students_analyzed + " / " + ov.total_students, "text-primary"],
+        ["Roadmap Task Completion", ov.roadmap_completion_pct + "% (" + ov.completed_tasks + "/" + ov.total_tasks + ")", "text-success"],
+        ["Avg Mock Interview Score", ov.avg_interview_score + "%", "text-warning"],
+        ["Resumes Generated", ov.resumes_generated, "text-info"],
+      ].map(([label, val, cls]) => `
+        <div class="col-md-3">
+          <div class="cc-stat-card h-100">
+            <div class="text-muted small">${label}</div>
+            <div class="h4 fw-bold mt-1 mb-0 ${cls}">${val}</div>
+          </div>
+        </div>
+      `).join("");
+
+      new Chart(document.getElementById("repRolesChart"), {
+        type: "doughnut",
+        data: {
+          labels: d.top_roles.map(r => r.job_role),
+          datasets: [{ data: d.top_roles.map(r => r.count), backgroundColor: ["#4f46e5", "#7c3aed", "#0ea5e9", "#10b981", "#f59e0b"] }]
+        },
+        options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: "bottom" } } }
+      });
+
+      new Chart(document.getElementById("repGapsChart"), {
+        type: "bar",
+        data: {
+          labels: d.common_gaps.map(g => g.skill),
+          datasets: [{ label: "Missing Count", data: d.common_gaps.map(g => g.count), backgroundColor: "#ef4444", borderRadius: 6 }]
+        },
+        options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { y: { beginAtZero: true, ticks: { stepSize: 1 } } } }
+      });
+
+      const iv = d.interview_breakdown || {};
+      new Chart(document.getElementById("repIvChart"), {
+        type: "radar",
+        data: {
+          labels: ["Technical", "Communication", "Relevance", "Problem Solving", "Confidence"],
+          datasets: [{
+            label: "Avg Score",
+            data: [iv.technical || 0, iv.communication || 0, iv.relevance || 0, iv.problem_solving || 0, iv.confidence || 0],
+            backgroundColor: "rgba(79, 70, 229, 0.2)",
+            borderColor: "#4f46e5"
+          }]
+        },
+        options: { responsive: true, maintainAspectRatio: false, scales: { r: { beginAtZero: true, max: 100 } } }
+      });
+
+      document.getElementById("repReadinessBody").innerHTML = d.student_readiness.map(s => `
+        <tr>
+          <td class="fw-semibold">${escapeHtml(s.name)}</td>
+          <td>${escapeHtml(s.department)}</td>
+          <td>${s.cgpa}</td>
+          <td>${s.skill_readiness !== null ? s.skill_readiness + '%' : '<span class="text-muted">Not run</span>'}</td>
+          <td>${s.interview_score !== null ? s.interview_score + '%' : '<span class="text-muted">Not run</span>'}</td>
+          <td>${s.resumes_count}</td>
+          <td><span class="badge ${s.status === 'Ready' ? 'bg-success' : (s.status === 'Developing' ? 'bg-primary' : 'bg-secondary')}">${escapeHtml(s.status)}</span></td>
+        </tr>
+      `).join("");
+    } catch (err) {
+      showToast(err.message, "danger");
+    }
+  }
+</script>
+{% endblock %}

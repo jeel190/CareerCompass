@@ -1,0 +1,167 @@
+{% extends "base.html" %}
+{% block title %}Resume Builder — CareerCompass{% endblock %}
+{% block page_title %}Agent 4: Truthful AI Resume Builder{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
+  <div>
+    <h3 class="fw-bold mb-1">AI Resume Builder</h3>
+    <p class="text-muted mb-0">Generates ATS-friendly resumes strictly from verified database records — never invents experience or credentials.</p>
+  </div>
+  <div id="resModeBadge"></div>
+</div>
+
+<div class="cc-card p-4 mb-4">
+  <div class="row g-3 align-items-end">
+    <div class="col-md-5">
+      <label class="form-label fw-semibold">Select Student</label>
+      <select id="resStudentSelect" class="form-select" onchange="prefillResRole()"></select>
+    </div>
+    <div class="col-md-5">
+      <label class="form-label fw-semibold">Target Job Role</label>
+      <input type="text" id="resTargetRole" class="form-control" placeholder="e.g. Python Developer" />
+    </div>
+    <div class="col-md-2 d-grid">
+      <button id="resGenBtn" class="btn btn-gradient" onclick="generateResume()">
+        <i class="fa-solid fa-file-circle-plus me-1"></i> Build Resume
+      </button>
+    </div>
+  </div>
+</div>
+
+<div id="resumeOutputArea" class="row g-4 d-none">
+  <div class="col-lg-8">
+    <div class="resume-preview-paper" id="resumePaper"></div>
+  </div>
+  <div class="col-lg-4">
+    <div class="cc-card p-4 mb-3">
+      <div class="d-grid mb-3">
+        <a id="downloadPdfBtn" href="#" class="btn btn-gradient">
+          <i class="fa-solid fa-download me-1"></i> Download ATS PDF Resume
+        </a>
+      </div>
+      <h6 class="fw-bold mb-2">ATS-Friendly Checklist</h6>
+      <ul id="atsChecklist" class="list-group list-group-flush small mb-3"></ul>
+      <h6 class="fw-bold mb-2">Suggested ATS Keywords</h6>
+      <div id="atsKeywords" class="mb-3"></div>
+      <h6 class="fw-bold mb-2 text-warning"><i class="fa-solid fa-triangle-exclamation me-1"></i> Missing Info Prompts</h6>
+      <ul id="missingInfoList" class="small text-muted mb-0 ps-3"></ul>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  document.addEventListener("DOMContentLoaded", async () => {
+    await populateStudentSelect("resStudentSelect");
+  });
+
+  function prefillResRole() {
+    const sel = document.getElementById("resStudentSelect");
+    const opt = sel.options[sel.selectedIndex];
+    if (opt && opt.dataset.role) document.getElementById("resTargetRole").value = opt.dataset.role;
+  }
+
+  async function generateResume() {
+    const sid = document.getElementById("resStudentSelect").value;
+    const role = document.getElementById("resTargetRole").value.trim();
+    if (!sid) return showToast("Please select a student.", "warning");
+
+    const btn = document.getElementById("resGenBtn");
+    btn.disabled = true;
+    btn.innerHTML = `<span class="spinner-border spinner-border-sm me-1"></span> Building...`;
+
+    try {
+      const res = await apiFetch("/api/resume/generate", {
+        method: "POST",
+        body: JSON.stringify({ student_id: sid, target_role: role }),
+      });
+      document.getElementById("resModeBadge").innerHTML = renderModeBadge(res.is_demo_mode, res.mode_label);
+      renderResume(res.resume_id, res.resume, res.verified_profile);
+      showToast("Truthful ATS resume and PDF generated.");
+    } catch (err) {
+      showToast(err.message, "danger");
+    } finally {
+      btn.disabled = false;
+      btn.innerHTML = `<i class="fa-solid fa-file-circle-plus me-1"></i> Build Resume`;
+    }
+  }
+
+  function renderResume(resumeId, r, p) {
+    document.getElementById("resumeOutputArea").classList.remove("d-none");
+    document.getElementById("downloadPdfBtn").href = `/api/resume/${resumeId}/pdf`;
+
+    const tech = (r.improved_skills && r.improved_skills.technical) || [];
+    const soft = (r.improved_skills && r.improved_skills.soft) || [];
+
+    document.getElementById("resumePaper").innerHTML = `
+      <div class="border-bottom border-primary border-2 pb-3 mb-3">
+        <h3 class="fw-bold mb-1 text-dark">${escapeHtml(p.name)}</h3>
+        <div class="text-muted small">${escapeHtml(p.email)} | ${escapeHtml(p.phone)} | ${escapeHtml(p.college_name)}</div>
+      </div>
+
+      <div class="mb-3">
+        <div class="d-flex justify-content-between align-items-center mb-1">
+          <h6 class="fw-bold text-primary text-uppercase mb-0">Professional Summary</h6>
+          <span class="badge bg-light text-primary border">AI-Suggested Wording</span>
+        </div>
+        <p class="small mb-0">${escapeHtml(r.professional_summary)}</p>
+      </div>
+
+      <div class="mb-3">
+        <div class="d-flex justify-content-between align-items-center mb-1">
+          <h6 class="fw-bold text-primary text-uppercase mb-0">Education</h6>
+          <span class="badge bg-success bg-opacity-10 text-success border">Verified DB Record</span>
+        </div>
+        ${(p.education || []).map(e => `
+          <div class="small">
+            <strong>${escapeHtml(e.degree)} — ${escapeHtml(e.department)}</strong><br/>
+            ${escapeHtml(e.institution)} | Class of ${e.graduation_year} | CGPA: ${e.cgpa}/10.0
+          </div>
+        `).join("")}
+      </div>
+
+      <div class="mb-3">
+        <h6 class="fw-bold text-primary text-uppercase mb-1">Skills (Verified)</h6>
+        <div class="small mb-1"><strong>Technical:</strong> ${escapeHtml(tech.join(", ") || "None listed")}</div>
+        <div class="small"><strong>Soft Skills:</strong> ${escapeHtml(soft.join(", ") || "None listed")}</div>
+      </div>
+
+      <div class="mb-3">
+        <h6 class="fw-bold text-primary text-uppercase mb-1">Projects (Verified + Polished Description)</h6>
+        ${(r.improved_projects || []).map(pr => `
+          <div class="mb-2 small">
+            <strong>${escapeHtml(pr.verified_title)}</strong>
+            ${pr.verified_technologies ? `<span class="text-muted">(${escapeHtml(pr.verified_technologies)})</span>` : ''}
+            <div>• ${escapeHtml(pr.suggested_description)}</div>
+          </div>
+        `).join("") || '<p class="small text-muted">No verified projects in profile.</p>'}
+      </div>
+
+      <div>
+        <h6 class="fw-bold text-primary text-uppercase mb-1">Certifications (Verified)</h6>
+        ${(p.certifications || []).map(c => `
+          <div class="small">• ${escapeHtml(c.name)} ${c.issuer ? `— ${escapeHtml(c.issuer)}` : ''} (${escapeHtml(c.issue_year || '')})</div>
+        `).join("") || '<p class="small text-muted mb-0">No verified certifications in profile.</p>'}
+      </div>
+    `;
+
+    document.getElementById("atsChecklist").innerHTML = (r.ats_checklist || []).map(item => `
+      <li class="list-group-item px-0">
+        <div class="d-flex justify-content-between">
+          <strong>${escapeHtml(item.item)}</strong>
+          <span class="badge ${item.status === 'Pass' ? 'bg-success' : 'bg-warning text-dark'}">${escapeHtml(item.status)}</span>
+        </div>
+        <small class="text-muted">${escapeHtml(item.note)}</small>
+      </li>
+    `).join("");
+
+    document.getElementById("atsKeywords").innerHTML = (r.suggested_keywords || [])
+      .map(k => `<span class="skill-pill">${escapeHtml(k)}</span>`).join("");
+
+    document.getElementById("missingInfoList").innerHTML = (r.missing_info_prompts || [])
+      .map(m => `<li>${escapeHtml(m)}</li>`).join("") || "<li>All key sections present.</li>";
+  }
+</script>
+{% endblock %}
