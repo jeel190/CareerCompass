@@ -57,6 +57,7 @@ python app.py
 ```
 
 Open your browser to: **http://127.0.0.1:5000**
+Vercel Link: https://career-compass-ten-peach.vercel.app/
 
 ---
 
